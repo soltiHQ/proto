@@ -61,7 +61,7 @@ Use a separate implementation-owned barrier when physical exit or external lease
 
 ## Treating uploaded logs as an archive
 
-The agent buffers output in bounded memory and can drop the oldest records. `Lagged` marks the gap. There is no replay cursor in v1.
+An agent can drop output. It marks the gap with `Lagged`. There is no replay cursor in v1.
 
 Record gaps and use deployment-owned durable logging when complete output is required.
 

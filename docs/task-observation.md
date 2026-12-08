@@ -13,7 +13,7 @@ Task status, finished runs, and captured output travel in separate calls. Each a
 |---|---|---|---|
 | Current status of tasks | `Report` with `tasks` | Task name, UID, generation | Changes; complete only in a `full` report |
 | Attempt history | `Report` with `runs` | Task name and UID | Finished runs only |
-| Captured output | `UploadLogs` | Task name and UID | Bounded; gaps are marked with `Lagged` |
+| Captured output | `UploadLogs` | Task name and UID | Can have gaps; marked with `Lagged` |
 
 ## Read task status
 
@@ -52,7 +52,7 @@ Branch on condition type, status, observed generation, and documented reason val
 
 The UID identifies the Task incarnation. Deleting and recreating a Task under the same name produces a different UID, so keep name and UID together.
 
-## Treat captured output as bounded
+## Treat captured output as lossy
 
 The agent uploads output with `UploadLogs`. Each `LogRecord` names a task and its UID and holds one event:
 
@@ -75,7 +75,7 @@ RunStarted(generation, attempt)
 └──► RunFinished(generation, attempt)
 ```
 
-Records of one task incarnation arrive in capture order. The agent buffers output in bounded memory and drops the oldest records first when the buffer is full. `Lagged` marks that gap. The contract is not an output archive. A deployment that needs complete output uses its own logging.
+Records of one task incarnation arrive in capture order. An agent can drop output and must mark the gap with `Lagged`. The Solti SDK agent drops the oldest records first when its bounded buffer is full; the contract does not require that policy. The contract is not an output archive. A deployment that needs complete output uses its own logging.
 
 ## Interpret Task phases
 

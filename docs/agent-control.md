@@ -109,7 +109,7 @@ The agent sends a full report periodically and after a start, a reconnect, or a 
 | `RunFinished` | Closes one generation and attempt and may include an exit code. |
 | `Lagged` | The agent dropped output before this record. |
 
-Records of one task incarnation are sent in capture order. The agent keeps a bounded buffer of output. When the buffer overflows, it drops the oldest records first and marks the gap with `Lagged`, which carries the number of dropped events and line bytes.
+Records of one task incarnation are sent in capture order. An agent that drops output must mark the gap with `Lagged`, which carries the number of dropped events and line bytes. How much output an agent keeps is its own policy. The Solti SDK agent uses a bounded buffer and drops the oldest records first.
 
 `Lagged` is a gap in captured output. It is not an error. See [Task observation](task-observation.md) for how to read output events.
 

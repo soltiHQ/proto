@@ -43,7 +43,7 @@ The schema declares no universal retry policy beyond the pause hint. A poll that
 
 ## Retry reports and uploads safely
 
-`Report` and `UploadLogs` carry state, not commands. A failed call can be repeated: the agent keeps its changes and output until a call succeeds, and sends a `full` report after a reconnect. Output that the agent cannot keep is marked with `Lagged`. See [Agent control](agent-control.md).
+`Report` and `UploadLogs` carry state, not commands. A failed call can be repeated. State is re-sent in a `full` report after a reconnect. Output the agent could not keep is marked with `Lagged`. See [Agent control](agent-control.md).
 
 ## Use the exact schema
 

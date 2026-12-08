@@ -33,7 +33,7 @@ If correctness depends on a process having stopped or an external lease having b
 
 ## Treat uploaded output as best-effort observation
 
-The agent buffers output in bounded memory and uploads it with `UploadLogs`. When the buffer overflows, the oldest records are dropped and `Lagged` reports the dropped events and retained bytes. The schema does not define an output archive or a replay cursor.
+The agent uploads output with `UploadLogs`. Output the agent drops is marked with `Lagged`, which reports the dropped events and retained bytes. Retention and drop policy belong to the agent; the Solti SDK agent drops the oldest records first when its bounded buffer is full. The schema does not define an output archive or a replay cursor.
 
 Use reported Task status and finished runs for logical outcomes. Use a deployment-owned logging system when complete or durable output is required.
 
