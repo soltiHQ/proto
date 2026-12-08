@@ -59,12 +59,6 @@ runner_selector {
 
 The schema does not define tie-breaking when more than one runner matches. That behavior belongs to the serving implementation.
 
-## Keep selector formats distinct
-
-`TaskSpec.runner_selector` is a structured `LabelSelector` message. `ListTasksRequest.label_selector` and `WatchTasksRequest.label_selector` are strings using label-selector syntax.
-
-Do not serialize the structured runner selector into the collection-filter field. They select different labeled objects and have different wire types.
-
 ## Coordinate a slot
 
 `TaskSpec.slot` is a non-empty execution lane with a maximum length of 64 characters. Tasks that share a slot are subject to one admission policy:
