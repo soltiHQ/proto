@@ -186,3 +186,42 @@ message TaskRunInfo {
   string          workload_api_version = 8; // workload GVK apiVersion captured for this run
   string          workload_kind        = 9; // workload GVK kind captured for this run
 }
+
+// Source stream of a captured output line.
+enum OutputStreamKind {
+  OUTPUT_STREAM_KIND_UNSPECIFIED = 0; // no output stream
+  OUTPUT_STREAM_KIND_STDOUT      = 1; // standard output
+  OUTPUT_STREAM_KIND_STDERR      = 2; // standard error
+}
+
+// One captured line of process output.
+message OutputChunk {
+  uint64           generation = 1; // desired-state generation that produced the line
+  uint32           attempt    = 2; // attempt within generation
+  OutputStreamKind stream     = 3; // stdout or stderr
+  uint64           seq        = 4; // per-stream sequence
+  int64            ts         = 5; // time the agent read the line (ms)
+  bytes            line       = 6; // exact retained line bytes, without the line delimiter
+  bool             truncated  = 7; // true when source bytes were omitted from the end
+}
+
+// A new attempt started.
+message RunStarted {
+  uint64 generation = 1; // desired-state generation that started
+  uint32 attempt    = 2; // attempt within generation
+  int64  started_at = 3; // start time (ms)
+}
+
+// The current attempt ended. Stop accumulating its chunks.
+message RunFinished {
+  uint64         generation  = 1; // desired-state generation that ended
+  uint32         attempt     = 2; // attempt within generation
+  optional int32 exit_code   = 3; // process exit code, if available
+  int64          finished_at = 4; // end time (ms)
+}
+
+// The subscriber fell behind and the server dropped events.
+message Lagged {
+  uint64 skipped       = 1; // number of events missed
+  uint64 skipped_bytes = 2; // retained line bytes missed across those events
+}

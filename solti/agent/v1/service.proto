@@ -1,0 +1,123 @@
+syntax = "proto3";
+
+package solti.agent.v1;
+
+import "solti/agent/v1/types.proto";
+import "solti/task/v1/types.proto";
+
+// Control-plane API called by agents. The agent opens every connection;
+// the control plane never connects to an agent.
+service AgentService {
+  // Heartbeat and long-poll of the agent's desired state. Returns at once when
+  // store_id differs from the control plane's or its revision is greater than
+  // applied_revision; otherwise waits up to 25 seconds for that.
+  rpc Poll(PollRequest) returns (PollResponse);
+
+  // Observed state of the agent's control-plane tasks and their finished runs.
+  rpc Report(ReportRequest) returns (ReportResponse);
+
+  // Captured output of the agent's control-plane tasks, in batches.
+  rpc UploadLogs(UploadLogsRequest) returns (UploadLogsResponse);
+}
+
+// One workload JSON Schema, sent only when the control plane asked for its fingerprint.
+message WorkloadSchema {
+  string fingerprint = 1; // lowercase hex sha256 of the RFC 8785 canonical JSON of `schema`
+  bytes  schema      = 2; // JSON Schema document; at most 64 KiB
+}
+
+// One heartbeat and desired-state long-poll from an agent.
+message PollRequest {
+  string                  id               = 1;  // stable agent id
+  string                  name             = 2;  // display name
+  int64                   uptime_seconds   = 3;  // seconds since the agent started
+  string                  os               = 4;  // OS name
+  string                  arch             = 5;  // CPU arch
+  string                  platform         = 6;  // OS family
+  map<string, string>     metadata         = 7;  // agent-supplied tags
+  AgentCapabilities       capabilities     = 8;  // registered runners and workload GVKs
+  repeated WorkloadSchema schemas          = 9;  // schemas asked for in want_schemas
+  string                  store_id         = 10; // store of applied_revision; empty before the first desired state
+  uint64                  applied_revision = 11; // 0 = none applied
+}
+
+// Reply to one Poll.
+message PollResponse {
+  string          store_id     = 1; // current control-plane store id
+  uint64          revision     = 2; // current desired-state revision of this agent
+  DesiredState    desired      = 3; // set when store_id differs from the request or revision > applied_revision
+  repeated string want_schemas = 4; // fingerprints the agent should send in the next request's schemas
+}
+
+// The complete desired state of one agent.
+message DesiredState {
+  repeated DesiredTask tasks         = 1; // the complete set
+  bool                 purge_orphans = 2; // delete tasks labeled by another store
+}
+
+// One desired control-plane task.
+message DesiredTask {
+  solti.task.v1.TaskManifest manifest     = 1; // labeled solti.io/managed-by=podium.<store_id>
+  uint64                     cancel_epoch = 2; // an increase cancels the current runtime
+}
+
+// Observed state of the agent's tasks.
+message ReportRequest {
+  string              agent_id         = 1; // reporting agent id
+  string              store_id         = 2; // store of applied_revision
+  uint64              applied_revision = 3; // revision the agent has applied
+  bool                full             = 4; // tasks is complete; absent names are gone; orphans is complete
+  repeated TaskReport tasks            = 5; // observed tasks
+  repeated RunReport  runs             = 6; // finished runs only
+  repeated OrphanTask orphans          = 7; // sent only when full
+}
+
+// Observed state of one task.
+message TaskReport {
+  string                   name        = 1; // Task name
+  string                   uid         = 2; // Task UID
+  uint64                   generation  = 3; // Task generation
+  solti.task.v1.TaskStatus status      = 4; // observed Task status
+  bool                     deleted     = 5; // the task left the agent
+  string                   apply_error = 6; // the agent refused this desired manifest; uid/generation/status unset
+}
+
+// One finished run of a task.
+message RunReport {
+  string                    task_name = 1; // Task name
+  string                    task_uid  = 2; // Task UID
+  solti.task.v1.TaskRunInfo run       = 3; // finished run
+}
+
+// A task on the agent labeled by another store.
+message OrphanTask {
+  string                   name     = 1; // Task name
+  string                   uid      = 2; // Task UID
+  string                   store_id = 3; // from the task's managed-by label
+  solti.task.v1.TaskStatus status   = 4; // observed Task status
+}
+
+// Report output. Empty on success.
+message ReportResponse {}
+
+// A batch of captured task output.
+message UploadLogsRequest {
+  string             agent_id = 1; // uploading agent id
+  repeated LogRecord records  = 2; // capture order per task incarnation
+}
+
+// One captured output event of a task.
+message LogRecord {
+  string task_name = 1; // Task name
+  string task_uid  = 2; // Task UID
+
+  oneof kind {
+    solti.task.v1.OutputChunk chunk        = 3; // output line
+    solti.task.v1.RunStarted  run_started  = 4; // attempt started
+    solti.task.v1.RunFinished run_finished = 5; // attempt ended
+    solti.task.v1.Lagged      lagged       = 6; // the agent dropped output before this record
+  }
+}
+
+// UploadLogs output. Empty on success.
+message UploadLogsResponse {}

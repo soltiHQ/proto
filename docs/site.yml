@@ -1,7 +1,7 @@
 schema: 1
 product: contracts
 title: Solti API Contracts
-compatibility_line: "0.2"
+compatibility_line: "0.3"
 repository: https://github.com/soltiHQ/proto
 
 version:
