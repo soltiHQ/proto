@@ -1,6 +1,6 @@
 ---
 title: Common mistakes
-description: Avoid version, identity, routing, observation, and internal-state mistakes when integrating Contracts.
+description: Avoid version, revision, ownership, routing, observation, and internal-state mistakes when integrating Contracts.
 ---
 
 # Common mistakes
@@ -15,7 +15,7 @@ Pin a repository release and generate every imported package from that release. 
 
 ## Mixing packages from different releases
 
-Discovery imports agent capability types. Internal Raft state imports the same package. Generating imports from another checkout can create a binding set that never existed as one schema snapshot.
+`AgentService` imports Task types. Internal Raft state imports both the agent and Task packages. Generating imports from another checkout can create a binding set that never existed as one schema snapshot.
 
 Use one root checkout and one generation invocation per package set.
 
@@ -25,11 +25,27 @@ Copied `.proto` files create a second source of truth. Committed generated bindi
 
 Keep generator configuration in the consumer. Fetch the canonical Contracts release and regenerate into ignored build output during local and CI workflows.
 
-## Applying stale desired state without preconditions
+## Comparing a revision without its store
 
-An unconditional `ApplyTask` can overwrite a newer stored revision. Read the current Task and carry its UID and resource version when stale writes are unsafe.
+A revision is ordered only within one `store_id`. After a store change, a smaller revision can be the newer desired state.
 
-On `Aborted`, decode `WriteConflictDetails`. Do not parse the status message.
+Send `store_id` and `applied_revision` together in every `Poll` and `Report`. Apply desired state when either differs from the control plane's.
+
+## Treating a poll without desired state as an error
+
+`Poll` is a long-poll. After up to 25 seconds the control plane answers without `desired`. This means nothing changed. Keep the applied state and poll again.
+
+## Expecting a delta in desired state
+
+`DesiredState` is always the complete set. A task that is absent from it is no longer desired and the agent deletes it, unless the task carries no `solti.io/managed-by` label key.
+
+## Touching tasks the control plane does not own
+
+An agent applies only manifests of its store and deletes only its tasks of the same store. Never delete a task without the `solti.io/managed-by` label key. Do not delete an orphan unless `purge_orphans` is set.
+
+## Dialing an agent
+
+An agent serves no control port. The control plane cannot call it. Deliver every decision as desired state in the answer to a `Poll`.
 
 ## Treating a Task name as permanent identity
 
@@ -39,33 +55,21 @@ Keep the UID with run history and log subscriptions. A deleted and recreated Tas
 
 ## Treating cancellation as physical process exit
 
-`CANCELED` is a logical phase. Force-aborted task code can remain physically active.
+`CANCELED` is a logical phase, and an increased `cancel_epoch` only requests it. Force-aborted task code can remain physically active.
 
 Use a separate implementation-owned barrier when physical exit or external lease release is required.
 
-## Treating live logs as an archive
+## Treating uploaded logs as an archive
 
-`StreamTaskLogs` can emit `Lagged`. It has no replay cursor in v1.
+The agent buffers output in bounded memory and can drop the oldest records. `Lagged` marks the gap. There is no replay cursor in v1.
 
 Record gaps and use deployment-owned durable logging when complete output is required.
-
-## Reusing the wrong cursor
-
-Task list continuation, Task collection resource version, run-history continuation, and watch position have API-specific meaning.
-
-Do not parse them. Do not pass a cursor to a different API because both fields are strings.
 
 ## Confusing runner routing with slot admission
 
 Workload GVK and `runner_selector` choose an eligible runner. `slot` and `admission` coordinate overlap.
 
 A slot is not a runner selector. Runner labels are not a concurrency key.
-
-## Sending a structured selector as a collection filter
-
-`TaskSpec.runner_selector` is a `LabelSelector` message. List and watch requests accept `label_selector` as a string.
-
-Use the wire type declared by the target field.
 
 ## Exposing internal Raft messages
 
@@ -75,6 +79,6 @@ Generate it only for the control-plane persistence boundary and protect logs, sn
 
 ## Parsing human-readable diagnostics
 
-Status messages, `TaskCondition.message`, discovery rejection `reason`, and execution `error` strings are readable diagnostics.
+Status messages, `TaskCondition.message`, `TaskReport.apply_error`, and execution `error` strings are readable diagnostics.
 
-Branch on gRPC status codes, typed conflict reasons, condition type/status/reason, enums, and explicit fields instead.
+Branch on gRPC status codes, `RetryInfo`, condition type/status/reason, enums, and explicit fields instead.

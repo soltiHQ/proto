@@ -1,53 +1,25 @@
 ---
 title: Task observation
-description: Consume Task snapshots, collection watches, run history, conditions, and live output without mixing their cursors or guarantees.
+description: Read reported Task status, finished runs, conditions, and uploaded output without mixing their identities or guarantees.
 ---
 
 # Task observation
 
-Task state, attempt history, and captured output use separate APIs. Each answers a different question and carries its own identity, cursor, retention, and loss semantics.
+Task status, finished runs, and captured output travel in separate calls. Each answers a different question and carries its own identity and loss semantics. All of them flow from the agent to the control plane.
 
 ## Choose the observation source
 
-| Need | RPC | Identity or cursor | Completeness |
+| Need | Call | Identity | Completeness |
 |---|---|---|---|
-| Current Task resources | `ListTasks` | `continue`, collection `resource_version` | Paginated collection snapshot |
-| Changes to Task resources | `WatchTasks` | watch `resource_version` | Stream of matching collection changes |
-| Attempt history | `ListTaskRuns` | Task name, `task_uid`, run `continue` | Paginated retained history |
-| Current live output | `StreamTaskLogs` | Task name and exact `task_uid` | Lossy live tail |
+| Current status of tasks | `Report` with `tasks` | Task name, UID, generation | Changes; complete only in a `full` report |
+| Attempt history | `Report` with `runs` | Task name and UID | Finished runs only |
+| Captured output | `UploadLogs` | Task name and UID | Bounded; gaps are marked with `Lagged` |
 
-Do not move a token or resource version from one API into another unless the target field explicitly accepts it.
+## Read task status
 
-## Page Task snapshots
+`ReportRequest.tasks` carries one `TaskReport` per changed task: name, UID, generation, and `TaskStatus`. A report with `deleted` set says the task left the agent. A report with `apply_error` says the agent refused that desired manifest; its UID, generation, and status are unset.
 
-`ListTasks` applies slot, phase, and label filters together. Multiple phases are alternatives within the phase filter.
-
-A non-empty `continue` token resumes the previous collection snapshot. Repeat the original filters unchanged on every page. The response returns:
-
-- one page of `Task` resources;
-- the snapshot's opaque `resource_version`;
-- an opaque `continue` token for the next page;
-- an optional `remaining_item_count`.
-
-For `ListTasks` and `ListTaskRuns`, `limit = 0` selects the default page size of 100. The maximum accepted value is 1000.
-
-Do not parse, compare numerically, or construct continuation tokens or resource versions.
-
-## Watch collection changes
-
-`WatchTasks` applies the same filter categories as `ListTasks`. Its event types are:
-
-| Event | Meaning |
-|---|---|
-| `ADDED` | A Task entered the watched collection. |
-| `MODIFIED` | A watched Task changed. |
-| `DELETED` | A Task left the watched collection. |
-
-Each event carries a complete Task snapshot for that change.
-
-An absent `resource_version` or the value `"0"` requests current matching objects followed by later changes. A non-zero value is opaque. A terminal `OutOfRange` means the requested position is no longer retained; start a fresh observation cycle instead of replaying the expired value.
-
-Pagination continuation and watch position are different mechanisms.
+A `full` report lists every task of the store. A name that is absent from it is gone. Tasks labeled by another store appear in `orphans`.
 
 ## Read desired and observed generations
 
@@ -76,24 +48,20 @@ Branch on condition type, status, observed generation, and documented reason val
 
 ## Bind run history to one incarnation
 
-`ListTaskRuns` returns attempts oldest first. Each `TaskRunInfo` contains desired-state `generation`, attempt number, phase, timestamps, optional error and exit code, and the workload GVK captured for that run.
+`ReportRequest.runs` carries finished runs only. Each `RunReport` holds the task name, the task UID, and a `TaskRunInfo` with desired-state `generation`, attempt number, phase, timestamps, optional error and exit code, and the workload GVK captured for that run.
 
-The page-level `task_uid` identifies the Task incarnation whose history is being read. It stays fixed across continuation pages. Deleting and recreating a Task under the same name produces a different UID.
+The UID identifies the Task incarnation. Deleting and recreating a Task under the same name produces a different UID, so keep name and UID together.
 
-Run-history `continue` and `resource_version` values belong to the run snapshot. They are not Task collection cursors.
+## Treat captured output as bounded
 
-## Treat live output as lossy
-
-`StreamTaskLogs` requires both the Task name and exact Task UID. The UID prevents a stream from silently following a different incarnation created under the same name.
-
-The stream emits four event shapes:
+The agent uploads output with `UploadLogs`. Each `LogRecord` names a task and its UID and holds one event:
 
 | Event | Contract |
 |---|---|
 | `RunStarted` | Opens one generation and attempt and records its start time. |
 | `OutputChunk` | Carries one retained stdout or stderr line without its delimiter. |
 | `RunFinished` | Closes one generation and attempt and may include an exit code. |
-| `Lagged` | Reports the number of events and retained line bytes missed by this subscriber. |
+| `Lagged` | Reports the number of events and retained line bytes the agent dropped. |
 
 `OutputChunk.seq` is a per-stream sequence. `line` contains exact retained bytes. `truncated = true` means bytes were omitted from the end.
 
@@ -107,7 +75,7 @@ RunStarted(generation, attempt)
 └──► RunFinished(generation, attempt)
 ```
 
-The stream is a live tail, not an output archive. `Lagged` is a gap inside a live stream. A terminal gRPC status ends the stream itself.
+Records of one task incarnation arrive in capture order. The agent buffers output in bounded memory and drops the oldest records first when the buffer is full. `Lagged` marks that gap. The contract is not an output archive. A deployment that needs complete output uses its own logging.
 
 ## Interpret Task phases
 
@@ -130,5 +98,5 @@ Use recorded resources and run history for logical outcomes. Do not infer physic
 
 ## Use the exact schema
 
-- [`ListTasks`, `WatchTasks`, `ListTaskRuns`, and `StreamTaskLogs`](../solti/task/v1/api.proto)
-- [`TaskStatus`, conditions, phases, and run history`](../solti/task/v1/types.proto)
+- [`Report`, `UploadLogs`, and their messages](../solti/agent/v1/service.proto)
+- [`TaskStatus`, conditions, phases, run history, and output events](../solti/task/v1/types.proto)

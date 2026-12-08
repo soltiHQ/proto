@@ -15,6 +15,10 @@ navigation:
       - contract-model
       - generate-bindings
 
+  - title: Agent API
+    pages:
+      - agent-control
+
   - title: Task API
     pages:
       - task-resources
@@ -22,10 +26,6 @@ navigation:
       - workloads-and-routing
       - task-observation
       - task-errors
-
-  - title: Agent API
-    pages:
-      - discovery-and-capabilities
 
   - title: Internal
     pages:

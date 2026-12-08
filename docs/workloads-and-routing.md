@@ -19,7 +19,7 @@ Embedded workloads intentionally have no public wire representation. The former 
 
 ## Describe a type's body with a JSON Schema
 
-An agent declares each workload type it accepts as an API-version and kind pair plus the fingerprint of a JSON Schema. The schema describes the body of a workload of that type. The control plane obtains the schema through [discovery](discovery-and-capabilities.md) and validates a workload body against it before placement.
+An agent declares each workload type it accepts as an API-version and kind pair plus the fingerprint of a JSON Schema. The schema describes the body of a workload of that type. The control plane obtains the schema through [`Poll`](agent-control.md) and validates a workload body against it before placement.
 
 See [Send one body form](#send-one-body-form) for how the body travels.
 
