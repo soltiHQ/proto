@@ -1,27 +1,22 @@
 ---
 title: Task resources
-description: Create and apply desired Task state, use stored identity safely, and distinguish cancellation from deletion.
+description: Describe desired Task state, tell a manifest from stored state, and distinguish cancellation from deletion.
 ---
 
 # Task resources
 
-`solti.task.v1.TaskService` manages named desired-state resources on an agent. A client writes a `TaskManifest`. The agent returns a `Task` that adds server-owned identity, version, generation, timestamps, and observed status.
+A Task is a named desired-state resource that the control plane wants an agent to run. The control plane sends a `TaskManifest` inside `DesiredState` in the answer to `Poll`. The agent runs the task and reports its status with `Report`. No RPC of the agent manages Tasks: the agent serves nothing.
 
-## Choose an operation
+## Follow a Task through the contract
 
-| RPC | Purpose |
-|---|---|
-| `CreateTask` | Create one named Task. An existing name returns `AlreadyExists`. |
-| `ApplyTask` | Declaratively create or update one named Task. |
-| `GetTask` | Read one Task by name. |
-| `ListTasks` | Read a filtered, paginated collection snapshot. |
-| `WatchTasks` | Stream changes in the filtered Task collection. |
-| `ListTaskRuns` | Read attempt history for one Task incarnation. |
-| `CancelTask` | Stop current reconciliation or request a terminal logical outcome while retaining desired state and history. |
-| `DeleteTask` | Request a terminal logical outcome and purge retained state. |
-| `StreamTaskLogs` | Live-tail captured output and attempt boundaries. |
+| Step | Message | Carried by |
+|---|---|---|
+| Desired state | `DesiredTask` with a `TaskManifest` and a `cancel_epoch` | `PollResponse.desired` |
+| Observed status | `TaskReport` with name, UID, generation, and `TaskStatus` | `ReportRequest.tasks` |
+| Finished attempts | `RunReport` with a `TaskRunInfo` | `ReportRequest.runs` |
+| Captured output | `LogRecord` | `UploadLogsRequest.records` |
 
-The observation RPCs have separate cursor, retention, and loss contracts. Read [Task observation](task-observation.md) before using them.
+Read [Agent control](agent-control.md) for the three calls.
 
 ## Separate write input from stored state
 
@@ -39,11 +34,11 @@ TaskManifest
                                   └── status
 ```
 
-`TaskManifest` contains only user-owned metadata and desired `TaskSpec`. It deliberately excludes server identity and status.
+`TaskManifest` contains only user-owned metadata and desired `TaskSpec`. It deliberately excludes agent-owned identity and status. `Task` is the agent's stored form of a manifest. It adds identity, generation, timestamps, and observed status.
 
-`Task.metadata.uid` identifies one resource incarnation. Deleting and recreating the same name produces a different incarnation. `resource_version` is an opaque stored revision. `generation` identifies a revision of desired state.
+`Task.metadata.uid` identifies one resource incarnation. Deleting and recreating the same name produces a different incarnation. `generation` identifies a revision of desired state.
 
-`Task.status.observed_generation` identifies the latest desired generation processed by the controller. Do not treat a write response as proof that execution has already reached that generation.
+`Task.status.observed_generation` identifies the latest desired generation processed by the controller. A report is not proof that execution has already reached the latest generation the control plane desires.
 
 ## Build one manifest
 
@@ -88,42 +83,17 @@ manifest {
 
 Read [Execution policies](execution-policies.md) for timeout and restart rules, and [Workloads and routing](workloads-and-routing.md) for workload and runner selection.
 
-## Choose create or apply
+## Mark the Task as control-plane managed
 
-Use `CreateTask` when duplicate creation must fail. Use `ApplyTask` when the caller owns desired state and needs create-or-update behavior.
-
-An `ApplyTask` without preconditions is an unconditional upsert. It can overwrite a newer stored revision. A controller that reads and then writes should normally carry the identity and revision it observed.
-
-## Protect writes from stale clients
-
-`ApplyTask`, `CancelTask`, and `DeleteTask` accept optional `WritePreconditions`:
-
-- `uid` binds the write to one resource incarnation;
-- `resource_version` binds the write to one stored revision.
-
-A safe read-modify-write flow is:
-
-```text
-GetTask(name)
-├── keep task.metadata.uid
-└── keep task.metadata.resource_version
-          │
-          └──► ApplyTask(manifest, preconditions)
-                   ├── success ──► returned Task is the new stored snapshot
-                   └── Aborted ──► decode conflict details and re-read
-```
-
-Preconditions are optional. Omitting them is an explicit choice to accept an unconditional write. See [Task API errors](task-errors.md) for the typed conflict contract.
+Every manifest in `DesiredState` carries the label `solti.io/managed-by=podium.<store_id>`. The agent applies only manifests that carry the label of the current store, and it never touches a task without the `solti.io/managed-by` label key. A task labeled by another store is an orphan. Read [Agent control](agent-control.md) for adoption and purge.
 
 ## Distinguish cancel from delete
 
-`CancelTask` retains the desired Task resource and its run history. It stops current reconciliation or requests a terminal logical outcome for the current runtime. Cancellation does not suppress later reconciliation.
+A control plane stops the current runtime of a Task by increasing `DesiredTask.cancel_epoch`. The manifest stays desired, so reconciliation can start a new runtime. Removing the manifest from `DesiredState` deletes the Task from the agent.
 
-`DeleteTask` requests a terminal logical outcome and purges retained resource state.
-
-In both cases, a force-aborted logical outcome does not prove that task code has physically stopped. Do not use cancellation acknowledgement as a process-isolation or external-side-effect barrier.
+In both cases, a force-aborted logical outcome does not prove that task code has physically stopped. Do not use a cancellation as a process-isolation or external-side-effect barrier.
 
 ## Use the exact schema
 
-- [`TaskService` and request messages](../solti/task/v1/api.proto)
+- [`DesiredState` and `DesiredTask`](../solti/agent/v1/service.proto)
 - [`TaskManifest`, `Task`, metadata, and status](../solti/task/v1/types.proto)

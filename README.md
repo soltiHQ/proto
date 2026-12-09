@@ -14,27 +14,24 @@ The repo root is the `buf` module root. File paths match package names (`buf` `S
 
 ```
 solti/
-  task/v1/      # task management API
+  agent/v1/     # agent pull API and capability types
+    service.proto
     types.proto
-    api.proto
-  agent/v1/     # shared agent capability types
+  task/v1/      # task resource, status and output types
     types.proto
-  discover/v1/  # agent discovery / heartbeat
-    discovery.proto
   raft/v1/      # internal control-plane replication
     raft.proto
 ```
 
 ## Packages
 
-| Package             | Service           | Purpose                                                         |
-|---------------------|-------------------|-----------------------------------------------------------------|
-| `solti.task.v1`     | `TaskService`     | Task management on the agent. The control-plane is the client.  |
-| `solti.agent.v1`    | —                 | Runner and workload capabilities advertised during discovery.   |
-| `solti.discover.v1` | `DiscoverService` | Agent registers and sends heartbeats to the control-plane.      |
-| `solti.raft.v1`     | —                 | Internal Raft FSM state replicated between control-plane nodes. |
+| Package          | Service        | Purpose                                                                                           |
+|------------------|----------------|---------------------------------------------------------------------------------------------------|
+| `solti.agent.v1` | `AgentService` | Served by the control plane, called by agents: `Poll`, `Report`, `UploadLogs`. Capability types. |
+| `solti.task.v1`  | —              | Task resource, status, policy and output event types.                                             |
+| `solti.raft.v1`  | —              | Internal Raft FSM state replicated between control-plane nodes.                                   |
 
-The Task, Agent, and Discover packages are public contracts. `solti.raft.v1` is internal control-plane state.
+The agent opens every connection; the control plane never connects to an agent. The Agent and Task packages are public contracts. `solti.raft.v1` is internal control-plane state.
 
 ## Development
 
@@ -55,7 +52,7 @@ task ci/breaking  # buf breaking against main
 ## Versioning
 
 Repository releases and Protobuf package paths are separate version markers. Pin generated bindings to an exact repository
-tag such as `v1.0.0`. The `v1` package suffix identifies the wire API generation and does not select an exact schema snapshot.
+tag such as `v0.3.0`. The `v1` package suffix identifies the wire API generation and does not select an exact schema snapshot.
 Generate every imported package from the same tag.
 
 See [Generate bindings](docs/generate-bindings.md) for a complete checkout and generation flow, and [Versioning](docs/versioning.md) for compatibility rules.

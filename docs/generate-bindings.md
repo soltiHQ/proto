@@ -29,11 +29,10 @@ Choose entry schemas by responsibility:
 
 | Consumer | Entry schemas |
 |---|---|
-| Task client or server | `solti/task/v1/types.proto`, `solti/task/v1/api.proto` |
-| Discovery client or server | `solti/agent/v1/types.proto`, `solti/discover/v1/discovery.proto` |
-| Internal Raft persistence | `solti/agent/v1/types.proto`, `solti/raft/v1/raft.proto` |
+| Agent or control-plane client or server | `solti/task/v1/types.proto`, `solti/agent/v1/types.proto`, `solti/agent/v1/service.proto` |
+| Internal Raft persistence | `solti/task/v1/types.proto`, `solti/agent/v1/types.proto`, `solti/raft/v1/raft.proto` |
 
-Generating all three public packages together is valid. Generate `solti.raft.v1` only for a control-plane internal consumer.
+Generating the two public packages together is valid. Generate `solti.raft.v1` only for a control-plane internal consumer.
 
 ## Generate Rust with prost and tonic
 
@@ -46,7 +45,7 @@ cargo add --build protoc-bin-vendored tonic-prost-build
 
 Pin the selected crate versions through the consumer's dependency policy and `Cargo.lock`.
 
-With `SOLTI_PROTO_DIR` set as shown above, this `build.rs` generates the public client packages into Cargo's `OUT_DIR`:
+With `SOLTI_PROTO_DIR` set as shown above, this `build.rs` generates the public packages into Cargo's `OUT_DIR`:
 
 ```rust
 use std::{env, path::PathBuf};
@@ -57,9 +56,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = PathBuf::from(env::var("SOLTI_PROTO_DIR")?);
     let protos = [
         root.join("solti/task/v1/types.proto"),
-        root.join("solti/task/v1/api.proto"),
         root.join("solti/agent/v1/types.proto"),
-        root.join("solti/discover/v1/discovery.proto"),
+        root.join("solti/agent/v1/service.proto"),
     ];
 
     for proto in &protos {
@@ -78,7 +76,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Use `.build_server(true)` in a crate that implements either service. A Task client and a discovery client need only generated client code.
+Use `.build_server(true)` in a crate that implements the service, which is the control plane. An agent calls the service and needs only generated client code.
 
 Expose the generated packages with their Protobuf nesting intact:
 
@@ -87,12 +85,6 @@ pub mod solti {
     pub mod agent {
         pub mod v1 {
             tonic::include_proto!("solti.agent.v1");
-        }
-    }
-
-    pub mod discover {
-        pub mod v1 {
-            tonic::include_proto!("solti.discover.v1");
         }
     }
 
@@ -138,18 +130,18 @@ Generate the public packages from the tagged checkout:
 buf generate "$SOLTI_PROTO_DIR" \
   --template buf.gen.solti.yaml \
   --path "$SOLTI_PROTO_DIR/solti/task/v1" \
-  --path "$SOLTI_PROTO_DIR/solti/agent/v1" \
-  --path "$SOLTI_PROTO_DIR/solti/discover/v1"
+  --path "$SOLTI_PROTO_DIR/solti/agent/v1"
 ```
 
 Add `gen/` to the consumer's ignore rules and run generation before compilation in local and CI workflows.
 Run the consumer's normal Go dependency command, such as `go mod tidy`, after generation when the generated imports change.
 
-For the internal control-plane package, use a separate target and include both its own directory and the imported agent package:
+For the internal control-plane package, use a separate target and include its own directory and the imported agent and task packages:
 
 ```sh
 buf generate "$SOLTI_PROTO_DIR" \
   --template buf.gen.solti.yaml \
+  --path "$SOLTI_PROTO_DIR/solti/task/v1" \
   --path "$SOLTI_PROTO_DIR/solti/agent/v1" \
   --path "$SOLTI_PROTO_DIR/solti/raft/v1"
 ```

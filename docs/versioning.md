@@ -1,6 +1,6 @@
 ---
 title: Versioning
-description: Pin an exact Contracts release and keep repository, package, resource, endpoint, and snapshot versions distinct.
+description: Pin an exact Contracts release and keep repository, package, resource, and snapshot versions distinct.
 ---
 
 # Versioning
@@ -11,12 +11,11 @@ Contracts has several independent version markers. A consumer must know which bo
 
 | Marker | Example in this schema | What it identifies |
 |---|---|---|
-| Repository release | A tag such as `v0.1.1` | One exact snapshot of every `.proto` file and this guide. |
-| Documentation compatibility line | `0.1` | The major/minor release line served by this documentation. |
+| Repository release | A tag such as `v0.3.0` | One exact snapshot of every `.proto` file and this guide. |
+| Documentation compatibility line | `0.3` | The major/minor release line served by this documentation. |
 | Protobuf package suffix | `solti.task.v1` | A wire API generation and generated namespace. |
 | Task resource API | `TaskManifest.api_version = "solti.io/v1"` | The public Task resource shape. |
-| Agent endpoint API | `SyncRequest.api_version = 1` | The API version spoken at the advertised endpoint. |
-| Raft snapshot format | `SnapshotHeader.version = 1` | The internal snapshot serialization format. |
+| Raft snapshot format | `SnapshotHeader.version = 5` | The internal snapshot serialization format. |
 
 Changing one marker does not automatically change the others.
 
@@ -27,6 +26,10 @@ Generate all required packages from one exact repository tag. Do not use `main` 
 The documentation build reads the exact semantic version from the repository's root `version` file. CI verifies that `docs/site.yml` declares the matching major/minor compatibility line.
 
 Follow [Generate bindings](generate-bindings.md) for consumer-owned generator configuration and an external tagged schema checkout.
+
+## Know that v0.3.0 is a deliberate break
+
+v0.3.0 replaces the push model with `solti.agent.v1.AgentService`. It deletes the push-model package and service, moves the output event types into `solti/task/v1/types.proto`, and reserves removed push-model fields in the Raft messages. This is a deliberate break before 1.0. `buf breaking` against `main` fails for it by design. A consumer upgrading from v0.2 or earlier must regenerate and port every call.
 
 ## Understand compatibility checks
 

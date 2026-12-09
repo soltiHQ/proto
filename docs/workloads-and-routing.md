@@ -19,7 +19,7 @@ Embedded workloads intentionally have no public wire representation. The former 
 
 ## Describe a type's body with a JSON Schema
 
-An agent declares each workload type it accepts as an API-version and kind pair plus the fingerprint of a JSON Schema. The schema describes the body of a workload of that type. The control plane obtains the schema through [discovery](discovery-and-capabilities.md) and validates a workload body against it before placement.
+An agent declares each workload type it accepts as an API-version and kind pair plus the fingerprint of a JSON Schema. The schema describes the body of a workload of that type. The control plane obtains the schema through [`Poll`](agent-control.md) and validates a workload body against it before placement.
 
 See [Send one body form](#send-one-body-form) for how the body travels.
 
@@ -58,12 +58,6 @@ runner_selector {
 `match_labels` and every expression are ANDed. `IN` and `NOT_IN` require values. `EXISTS` and `DOES_NOT_EXIST` require an empty values list.
 
 The schema does not define tie-breaking when more than one runner matches. That behavior belongs to the serving implementation.
-
-## Keep selector formats distinct
-
-`TaskSpec.runner_selector` is a structured `LabelSelector` message. `ListTasksRequest.label_selector` and `WatchTasksRequest.label_selector` are strings using label-selector syntax.
-
-Do not serialize the structured runner selector into the collection-filter field. They select different labeled objects and have different wire types.
 
 ## Coordinate a slot
 

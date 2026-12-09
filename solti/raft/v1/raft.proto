@@ -4,6 +4,7 @@ package solti.raft.v1;
 
 import "google/protobuf/struct.proto";
 import "solti/agent/v1/types.proto";
+import "solti/task/v1/types.proto";
 
 // Internal control-plane state replicated through Raft.
 
@@ -56,6 +57,15 @@ message Op {
     string             execution_delete = 28; // archived observation id to prune
 
     WorkloadSchemaMsg workload_schema_upsert = 29; // workload schema to record
+
+    StoreMetaMsg store_meta_upsert = 30; // store identity and counters to create or replace
+
+    AgentTaskMsg agent_task_upsert           = 31; // reported Agent task to create or replace
+    AgentTaskKey agent_task_delete           = 32; // reported Agent task to delete
+    string       agent_tasks_delete_by_agent = 33; // Agent id whose reported tasks to delete
+
+    LogBatchMsg  log_append = 34; // captured log records to append
+    LogDeleteMsg log_delete = 35; // log record ids to delete
   }
 }
 
@@ -97,31 +107,36 @@ message EventDeleteIssuesMsg {
 
 // Mirrors domain/model.Agent.
 message AgentMsg {
-  string id            = 1; // stable Agent id
-  string name          = 2; // display name
-  string endpoint      = 3; // address used to reach the Agent
-  string endpoint_type = 4; // endpoint transport: "grpc" or "http"
-  uint32 api_version   = 5; // Agent API version; 1 = v1
-  string os            = 6; // operating-system name
-  string arch          = 7; // CPU architecture
-  string platform      = 8; // operating-system family
+  reserved 3, 4, 5, 10;
+  reserved "endpoint", "endpoint_type", "api_version", "heartbeat_interval_ns";
 
-  int64  uptime_seconds        = 9;  // seconds since the Agent started
-  int64  heartbeat_interval_ns = 10; // Agent-reported heartbeat interval (ns)
-  uint32 status                = 11; // lifecycle status: 0 active, 1 inactive, 2 disconnected
+  string id       = 1; // stable Agent id
+  string name     = 2; // display name
+  string os       = 6; // operating-system name
+  string arch     = 7; // CPU architecture
+  string platform = 8; // operating-system family
+
+  int64  uptime_seconds = 9;  // seconds since the Agent started
+  uint32 status         = 11; // lifecycle status: 0 active, 1 inactive, 2 disconnected
 
   int64 created_at_ns   = 12; // creation time (Unix ns)
   int64 updated_at_ns   = 13; // last modification time (Unix ns)
-  int64 last_seen_at_ns = 14; // last successful sync time (Unix ns)
+  int64 last_seen_at_ns = 14; // last successful poll time (Unix ns)
   int64 stale_at_ns     = 15; // staleness deadline (Unix ns)
 
   map<string, string> metadata = 16; // Agent-supplied tags
   map<string, string> labels   = 17; // control-plane-owned labels
 
   solti.agent.v1.AgentCapabilities capabilities = 18; // registered runners and workload GVKs
+
+  uint64 revision         = 19; // desired-state revision issued for this Agent
+  uint64 applied_revision = 20; // revision the Agent reported as applied
+  string applied_store_id = 21; // store id of applied_revision
+  bool   purge_orphans    = 22; // desired state asks the Agent to delete tasks labeled by another store
+  int64  applied_at_ns    = 23; // time applied_revision was reported (Unix ns)
 }
 
-// Mirrors domain/model.AgentCredential - one agent's bearer credential, checked at discovery and presented on outbound calls to the agent.
+// Mirrors domain/model.AgentCredential - one agent's bearer credential, checked on every agent request.
 // A derived credential (generation present) is recomputed from the enrollment secret and stores no token.
 // A stored credential keeps the raw token an agent chose when it enrolled without the secret (TOFU).
 message AgentCredentialMsg {
@@ -246,23 +261,26 @@ message SpecMsg {
 
 // Mirrors domain/model.Rollout: a spec's state on one target.
 message RolloutMsg {
-  string id             = 1; // deterministic id of the Spec-Agent pair
-  string spec_id        = 2; // id of the associated Spec
-  string agent_id       = 3; // id of the target Agent
-  string actual_task_id = 4; // Task id returned by the last successful apply
-  string err_msg        = 5; // last synchronization error
+  reserved 4, 8, 10, 13;
+  reserved "actual_task_id", "attempts", "intent", "last_pushed_at_ns";
+
+  string id       = 1; // deterministic id of the Spec-Agent pair
+  string spec_id  = 2; // id of the associated Spec
+  string agent_id = 3; // id of the target Agent
+  string err_msg  = 5; // last synchronization error
 
   int32 desired_generation  = 6; // Spec generation the Rollout should apply
   int32 observed_generation = 7; // Spec generation most recently installed on the Agent
-  int32 attempts            = 8; // failed push-attempt counter
 
-  uint32 status = 9;  // synchronization status: 0 pending, 1 synced, 2 drift, 3 failed, 4 unknown
-  uint32 intent = 10; // next action: 0 noop, 1 install, 2 update, 3 uninstall
+  uint32 status = 9; // synchronization status: 0 pending, 1 synced, 2 drift, 3 failed, 4 unknown
 
   int64 created_at_ns     = 11; // creation time (Unix ns)
   int64 updated_at_ns     = 12; // last modification time (Unix ns)
-  int64 last_pushed_at_ns = 13; // last push-attempt time (Unix ns)
   int64 last_synced_at_ns = 14; // last confirmed synchronization time (Unix ns)
+
+  solti.task.v1.TaskManifest manifest     = 15; // Task manifest the Agent should run
+  uint64                     revision     = 16; // Agent revision that last changed this Rollout
+  uint64                     cancel_epoch = 17; // an increase cancels the current runtime
 }
 
 // One bounded terminal run observation. No command, environment, logs, or secrets.
@@ -306,6 +324,67 @@ message Snapshot {
   repeated ExecutionRecordMsg executions        = 11; // retained terminal run observations
 
   repeated WorkloadSchemaMsg workload_schemas = 12; // all recorded workload schemas
+
+  StoreMetaMsg          store_meta  = 13; // store identity and counters
+  repeated AgentTaskMsg agent_tasks = 14; // all reported Agent tasks
+  repeated LogRecordMsg logs        = 15; // all retained log records
+}
+
+// One per store: identity and the store-wide counters.
+message StoreMetaMsg {
+  string id            = 1; // 32 lowercase hex chars, random, created once
+  int64  created_at_ns = 2; // creation time (Unix ns)
+  uint64 revision      = 3; // last issued agent revision; strictly increasing
+  uint64 next_log_id   = 4; // last issued log record id
+}
+
+// One task an agent reported: of this store, or orphaned (another store's label).
+message AgentTaskMsg {
+  string                   agent_id       = 1; // reporting Agent id
+  string                   name           = 2; // Task name
+  string                   uid            = 3; // Task UID
+  uint64                   generation     = 4; // Task generation
+  string                   store_id       = 5; // from the task's label; differs from StoreMetaMsg.id for an orphan
+  solti.task.v1.TaskStatus status         = 6; // observed Task status
+  string                   apply_error    = 7; // the Agent refused the desired manifest
+  int64                    reported_at_ns = 8; // last report time (Unix ns)
+  int64                    created_at_ns  = 9; // creation time (Unix ns)
+}
+
+// Key of one reported Agent task.
+message AgentTaskKey {
+  string agent_id = 1; // reporting Agent id
+  string name     = 2; // Task name
+}
+
+// One captured log record.
+message LogRecordMsg {
+  uint64         id             = 1;  // StoreMetaMsg.next_log_id at append
+  string         agent_id       = 2;  // reporting Agent id
+  string         task_name      = 3;  // Task name
+  string         task_uid       = 4;  // Task UID
+  uint64         generation     = 5;  // desired-state generation
+  uint32         attempt        = 6;  // attempt within generation
+  uint32         kind           = 7;  // 1 chunk, 2 run_started, 3 run_finished, 4 lagged
+  uint32         stream         = 8;  // solti.task.v1.OutputStreamKind
+  uint64         seq            = 9;  // per-stream sequence
+  int64          ts_ms          = 10; // time the agent read the line (ms)
+  bytes          line           = 11; // retained line bytes
+  bool           truncated      = 12; // source bytes were omitted from the end
+  optional int32 exit_code      = 13; // process exit code, for run_finished
+  uint64         skipped        = 14; // events dropped, for lagged
+  uint64         skipped_bytes  = 15; // line bytes dropped, for lagged
+  int64          received_at_ns = 16; // control-plane receive time (Unix ns)
+}
+
+// A batch of log records to append.
+message LogBatchMsg {
+  repeated LogRecordMsg records = 1; // records in append order
+}
+
+// A set of log records to delete.
+message LogDeleteMsg {
+  repeated uint64 ids = 1; // log record ids
 }
 
 // A workload JSON Schema recorded once per fingerprint.
@@ -321,5 +400,5 @@ message WorkloadSchemaMsg {
 // Snapshot guard header.
 message SnapshotHeader {
   string magic   = 1; // snapshot format magic; SOLTI-SNAP
-  uint32 version = 2; // snapshot format version; writer 4, readers accept 3 and 4
+  uint32 version = 2; // snapshot format version; writer 5, readers accept 3, 4 and 5
 }
