@@ -63,7 +63,7 @@ The agent uploads output with `UploadLogs`. Each `LogRecord` names a task and it
 | `RunFinished` | Closes one generation and attempt and may include an exit code. |
 | `Lagged` | Reports the number of events and retained line bytes the agent dropped. |
 
-`OutputChunk.seq` is a per-stream sequence. `line` contains exact retained bytes. `truncated = true` means bytes were omitted from the end.
+`OutputChunk.seq` is strictly increasing within one generation, attempt, and stream. `line` contains exact retained bytes. `truncated = true` means bytes were omitted from the end.
 
 A robust consumer tracks output by Task UID, generation, attempt, stream kind, and sequence:
 

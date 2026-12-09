@@ -37,7 +37,7 @@ Send `store_id` and `applied_revision` together in every `Poll` and `Report`. Ap
 
 ## Expecting a delta in desired state
 
-`DesiredState` is always the complete set. A task that is absent from it is no longer desired and the agent deletes it, unless the task carries no `solti.io/managed-by` label key.
+`DesiredState` is always the complete set. A task of the agent's own store that is absent from it is no longer desired, and the agent deletes it. Tasks without the `solti.io/managed-by` label key and orphans of other stores are not deleted this way.
 
 ## Touching tasks the control plane does not own
 

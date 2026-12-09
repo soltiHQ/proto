@@ -199,7 +199,7 @@ message OutputChunk {
   uint64           generation = 1; // desired-state generation that produced the line
   uint32           attempt    = 2; // attempt within generation
   OutputStreamKind stream     = 3; // stdout or stderr
-  uint64           seq        = 4; // per-stream sequence
+  uint64           seq        = 4; // strictly increasing within one generation, attempt and stream
   int64            ts         = 5; // time the agent read the line (ms)
   bytes            line       = 6; // exact retained line bytes, without the line delimiter
   bool             truncated  = 7; // true when source bytes were omitted from the end
@@ -212,7 +212,7 @@ message RunStarted {
   int64  started_at = 3; // start time (ms)
 }
 
-// The current attempt ended. Stop accumulating its chunks.
+// An attempt ended. Not an ordering barrier: chunks of the attempt can follow it.
 message RunFinished {
   uint64         generation  = 1; // desired-state generation that ended
   uint32         attempt     = 2; // attempt within generation
@@ -220,8 +220,8 @@ message RunFinished {
   int64          finished_at = 4; // end time (ms)
 }
 
-// The subscriber fell behind and the server dropped events.
+// The agent dropped output events of the task incarnation before this record.
 message Lagged {
-  uint64 skipped       = 1; // number of events missed
-  uint64 skipped_bytes = 2; // retained line bytes missed across those events
+  uint64 skipped       = 1; // number of dropped events
+  uint64 skipped_bytes = 2; // retained line bytes the dropped events carried
 }

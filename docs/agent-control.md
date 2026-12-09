@@ -96,7 +96,7 @@ A report with `full` set is a complete picture of the agent:
 - a task name that is absent from `tasks` is gone;
 - `orphans` is the complete orphan list.
 
-The agent sends a full report periodically and after a start, a reconnect, or a store change. Other reports carry only changes. `ReportResponse` is empty on success.
+The agent sends a full report periodically and after a start, a reconnect, a store change, or a newly applied desired state, so the control plane can check every task against that revision. Other reports carry only changes. `ReportResponse` is empty on success.
 
 ## Upload logs
 
@@ -144,7 +144,7 @@ A capability snapshot describes what the agent advertises at poll time. It does 
 
 ## Exchange workload schemas
 
-A poll carries only fingerprints, never schema bodies. `WorkloadType.schema_fingerprint` is the lowercase hex sha256 of the RFC 8785 canonical JSON of the type's JSON Schema. It is required for placement: a type without a fingerprint cannot be matched to a workload.
+A poll's capabilities carry only fingerprints, never schema bodies. A schema body travels in `PollRequest.schemas`, and only after the control plane asks for it. `WorkloadType.schema_fingerprint` is the lowercase hex sha256 of the RFC 8785 canonical JSON of the type's JSON Schema. It is required for placement: a type without a fingerprint cannot be matched to a workload.
 
 The agent requests no schema itself. When the control plane sees a fingerprint it does not hold, it lists it in `PollResponse.want_schemas`. The agent answers in its next `PollRequest.schemas` with one `WorkloadSchema` per requested fingerprint. A schema is sent in response to a request, not unprompted in every poll.
 

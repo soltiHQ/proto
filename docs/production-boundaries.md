@@ -63,7 +63,7 @@ The schema uses several explicit time units:
 | Poll uptime | Seconds |
 | Poll long-wait | 25 seconds, fixed by the contract |
 | Public Task timestamps, timeouts, intervals, and backoff | Milliseconds |
-| Internal Raft model timestamps and heartbeat interval | Nanoseconds unless the field name says `ms` |
+| Internal Raft model timestamps | Nanoseconds unless the field name says `ms` |
 
 Do not infer units from the language's generated integer type. Use the field comment and suffix.
 
